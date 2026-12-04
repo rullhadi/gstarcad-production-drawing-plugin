@@ -2114,12 +2114,12 @@
                       (list (+ x1 (* (- H h1) (PCAD:CotDeg v1))) H))
             radii (list r1 0.0 0.0)))
      ((= code "T22")
-      ;; The lower face meets a horizontal step at height b.  The outer
-      ;; face starts at xRef, so a remains visible even when V1=V2=90.
+      ;; R1 rounds the upper corner of the lower face into the step at b.
+      ;; The outer face starts at xRef, so a remains visible at V1=V2=90.
       (setq x1 (- a (* h1 (PCAD:CotDeg v1)) a1)
             pts (list (list a 0.0) (list x1 h1) (list 0.0 h1)
                       (list (* (- H h1) (PCAD:CotDeg v2)) H))
-            radii (list r1 0.0 0.0 0.0)))
+            radii (list 0.0 r1 0.0 0.0)))
     ((or (= code "T13") (= code "T24"))
      (setq x1 (* h1 (PCAD:CotDeg v1))
            pts (list '(0.0 0.0) (list x1 h1)
