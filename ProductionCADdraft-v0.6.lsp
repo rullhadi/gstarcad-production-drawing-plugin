@@ -1916,8 +1916,7 @@
 ;;   1. Run PCP or PROFILECUTTING to open the dialog directly.
 ;;   2. Click "Pick Point..." in the menu to choose the start reference point.
 ;;   3. Set Profile Length, Height (H), Flange (t), End Cut 1 (with Gap), and
-;;      End Cut 2 (types T10-T14, T68, T21-T26, T124).
-;;      Note: V2 is omitted; only V1 and V3 (when applicable to the type) are used.
+;;      End Cut 2 (types T10-T14, T68, T21-T26, T124, T28).
 ;;   4. Click OK to draw:
 ;;      - End Cut 1 starts at (Picked Point X + Gap)
 ;;      - End Cut 2 ends at (Picked Point X + Gap + Profile Length)
@@ -1925,21 +1924,22 @@
 
 (defun PCAD:PCPTypeSpecs ()
   ;; Each entry: (code label hasFlange activeKeys)
-  ;; activeKeys subset of: ("v1" "v3" "r1" "r2" "a" "a1" "b" "c" "d")
+  ;; activeKeys subset of: ("v1" "v2" "v3" "r1" "r2" "a" "a1" "b" "c" "d")
   '(
-    ("T10"  "T10  - Flat Bar (a, b, c, d)"               nil ("a" "b" "c" "d"))
-    ("T11"  "T11  - Flat Bar (V1, R1, R2)"               nil ("v1" "r1" "r2"))
-    ("T12"  "T12  - Flat Bar (V1, R1, a, a1, b)"         nil ("v1" "r1" "a" "a1" "b"))
-    ("T13"  "T13  - Flat Bar (V1, R1, b)"                nil ("v1" "r1" "b"))
-    ("T14"  "T14  - Flat Bar (V1, V3, b, c)"             nil ("v1" "v3" "b" "c"))
-    ("T68"  "T68  - Flat Bar (V1, R1, R2, b, c)"         nil ("v1" "r1" "r2" "b" "c"))
-    ("T21"  "T21  - Profile  (V1, R1)"                   T   ("v1" "r1"))
-    ("T22"  "T22  - Profile  (V1, R1, a, a1, b)"         T   ("v1" "r1" "a" "a1" "b"))
-    ("T23"  "T23  - Profile  (V1, V3, R1, b)"            T   ("v1" "v3" "r1" "b"))
-    ("T24"  "T24  - Profile  (V1, R1, b)"                T   ("v1" "r1" "b"))
-    ("T25"  "T25  - Profile  (V1, V3, R1, b, c)"         T   ("v1" "v3" "r1" "b" "c"))
-    ("T26"  "T26  - Profile  (V1, R1, R2, a)"            T   ("v1" "r1" "r2" "a"))
-    ("T124" "T124 - Profile  (V1, V3, R1, R2, b, c)"     T   ("v1" "v3" "r1" "r2" "b" "c"))
+     ("T10"  "T10  - Flat Bar (a, b, c, d)"               nil ("a" "b" "c" "d"))
+     ("T11"  "T11  - Flat Bar (V1, R1, R2)"               nil ("v1" "r1" "r2"))
+     ("T12"  "T12  - Flat Bar (V1, R1, a, a1, b)"         nil ("v1" "r1" "a" "a1" "b"))
+     ("T13"  "T13  - Flat Bar (V1, V2, R1, b)"            nil ("v1" "v2" "r1" "b"))
+     ("T14"  "T14  - Flat Bar (V1, V2, V3, b, c)"         nil ("v1" "v2" "v3" "b" "c"))
+     ("T68"  "T68  - Flat Bar (V1, V2, R1, R2, b, c)"     nil ("v1" "v2" "r1" "r2" "b" "c"))
+     ("T21"  "T21  - Profile  (V1, V2, R1)"               T   ("v1" "v2" "r1"))
+     ("T22"  "T22  - Profile  (V1, V2, R1, a, a1, b)"     T   ("v1" "v2" "r1" "a" "a1" "b"))
+     ("T23"  "T23  - Profile  (V1, V2, V3, R1, b)"        T   ("v1" "v2" "v3" "r1" "b"))
+     ("T24"  "T24  - Profile  (V1, V2, R1, b)"            T   ("v1" "v2" "r1" "b"))
+     ("T25"  "T25  - Profile  (V1, V2, V3, R1, b, c)"     T   ("v1" "v2" "v3" "r1" "b" "c"))
+     ("T26"  "T26  - Profile  (V1, V2, R1, R2, a)"        T   ("v1" "v2" "r1" "r2" "a"))
+     ("T124" "T124 - Profile  (V1, V2, V3, R1, R2, b, c)" T ("v1" "v2" "v3" "r1" "r2" "b" "c"))
+     ("T28"  "T28  - Profile  (V1, V2, R1, R2, a, b)"     T   ("v1" "v2" "r1" "r2" "a" "b"))
   )
 )
 
@@ -1998,180 +1998,174 @@
        (entmakex (list '(0 . "ARC") (cons 10 (list cx cy 0.0)) (cons 40 r) (cons 50 a1) (cons 51 a2))))))
 )
 
-(defun PCAD:DrawEndCut (xRef y0 H thk dir spec / code v1 v3 r1 r2 a a1 b c d
-                                                 yTop yFlange dx1 dx3
-                                                 p1 p2 p3 p4 p5 pTop
-                                                 rBot rTop bClamp cClamp
-                                                 xBotIn xTopIn)
-  ;; Draws one end cut at X = xRef, extending inward along dir (+1 Left, -1 Right).
-  ;; V2 is intentionally omitted; only V1 and V3 (when used by type) are applied.
-  ;; Returns (list xBotIn xTopIn).
-  (setq code   (cdr (assoc "code" spec))
-        v1     (cdr (assoc "v1" spec))
-        v3     (cdr (assoc "v3" spec))
-        r1     (cdr (assoc "r1" spec))
-        r2     (cdr (assoc "r2" spec))
-        a      (cdr (assoc "a" spec))
-        a1     (cdr (assoc "a1" spec))
-        b      (cdr (assoc "b" spec))
-        c      (cdr (assoc "c" spec))
-        d      (cdr (assoc "d" spec))
-        yTop   (+ y0 H)
-        yFlange (- yTop thk)
-        rBot   (min (max r1 0.0) (* 0.35 H))
-        rTop   (min (max r2 0.0) (* 0.35 H))
-        bClamp (min (max b 0.0) (* 0.85 H))
-        cClamp (min (max c 0.0) (* 0.85 H)))
+(defun PCAD:CutPoint (p xRef y0 dir)
+  (list (+ xRef (* dir (car p))) (+ y0 (cadr p)) 0.0)
+)
 
+(defun PCAD:CutFillet (prev corner next radius / u v l1 l2 dot ang dist)
+  ;; Returns the two tangent points and the attainable radius, in local XY.
+  (setq l1 (distance prev corner)
+        l2 (distance corner next))
+  (if (or (<= radius 0.0) (< l1 1e-6) (< l2 1e-6))
+    nil
+    (progn
+      (setq u (list (/ (- (car prev) (car corner)) l1)
+                    (/ (- (cadr prev) (cadr corner)) l1))
+            v (list (/ (- (car next) (car corner)) l2)
+                    (/ (- (cadr next) (cadr corner)) l2))
+            dot (+ (* (car u) (car v)) (* (cadr u) (cadr v)))
+            ang (atan (sqrt (max 0.0 (- 1.0 (* dot dot)))) dot))
+      (if (or (< ang 1e-5) (> ang (- pi 1e-5)))
+        nil
+        (progn
+          (setq dist (min (/ (* radius (cos (/ ang 2.0)))
+                             (sin (/ ang 2.0)))
+                          l1 l2))
+          (if (< (* dist (/ (sin (/ ang 2.0))
+                           (cos (/ ang 2.0))))
+                 (- radius 1e-6))
+            (prompt "\nPCP: radius reduced to fit adjacent edges."))
+          (list (list (+ (car corner) (* dist (car u)))
+                      (+ (cadr corner) (* dist (cadr u))))
+                (list (+ (car corner) (* dist (car v)))
+                      (+ (cadr corner) (* dist (cadr v))))
+                (/ (* dist (sin (/ ang 2.0)))
+                   (cos (/ ang 2.0))))))))
+)
+
+(defun PCAD:DrawCutPath (xRef y0 H dir pts radii / n i prev corner next fillet
+                                                   enter leave last start finish turn)
+  ;; The first/last corners use the bottom/top horizontal outline as a
+  ;; virtual neighbour; only the cut contour itself is drawn here.
+  (setq n (length pts)
+        i 0
+        last nil)
+  (while (< i n)
+    (setq corner (nth i pts)
+          prev (if (= i 0)
+                 (list (+ (car corner) H) (cadr corner))
+                 (nth (1- i) pts))
+          next (if (= i (1- n))
+                 (list (+ (car corner) H) (cadr corner))
+                 (nth (1+ i) pts))
+          fillet (PCAD:CutFillet prev corner next (nth i radii))
+          enter (if fillet (car fillet) corner)
+          leave (if fillet (cadr fillet) corner))
+    (if (= i 0) (setq start enter))
+    (if last (PCAD:MakeLine (PCAD:CutPoint last xRef y0 dir)
+                            (PCAD:CutPoint enter xRef y0 dir)))
+    (if fillet
+      (progn
+        (setq turn (- (* (- (car corner) (car prev))
+                         (- (cadr next) (cadr corner)))
+                      (* (- (cadr corner) (cadr prev))
+                         (- (car next) (car corner)))))
+        (PCAD:MakeArcPts (PCAD:CutPoint enter xRef y0 dir)
+                         (PCAD:CutPoint leave xRef y0 dir)
+                         (caddr fillet)
+                         (if (> (* dir turn) 0.0) 1.0 -1.0))))
+    (setq last leave
+          finish leave
+          i (1+ i)))
+  (list (+ xRef (* dir (car start))) (+ xRef (* dir (car finish))))
+)
+
+(defun PCAD:CutAtHeight (pts height / p q x)
+  (setq p (car pts))
+  (foreach q (cdr pts)
+    (if (and (<= (cadr p) height) (<= height (cadr q))
+             (> (- (cadr q) (cadr p)) 1e-6))
+      (setq x (+ (car p) (* (/ (- height (cadr p))
+                              (- (cadr q) (cadr p)))
+                           (- (car q) (car p))))))
+    (setq p q))
+  x
+)
+
+(defun PCAD:DrawEndCut (xRef y0 H thk dir spec / code v1 v2 v3 r1 r2 a a1 b c d
+                                                 f h1 h2 x1 x2 pts radii ends)
+  ;; Local X points into the profile. V1/V2/V3 are measured from horizontal.
+  ;; R1/R2 are tangent fillets, including on the bottom/top outline.
+  (setq code (cdr (assoc "code" spec))
+        v1 (cdr (assoc "v1" spec))
+        v2 (cdr (assoc "v2" spec))
+        v3 (cdr (assoc "v3" spec))
+        r1 (max 0.0 (cdr (assoc "r1" spec)))
+        r2 (max 0.0 (cdr (assoc "r2" spec)))
+        a  (max 0.0 (cdr (assoc "a" spec)))
+        a1 (max 0.0 (cdr (assoc "a1" spec)))
+        b  (max 0.0 (cdr (assoc "b" spec)))
+        c  (max 0.0 (cdr (assoc "c" spec)))
+        d  (max 0.0 (cdr (assoc "d" spec)))
+        f  (max 0.0 (min thk (* 0.9 H)))
+        h2 (- H f)
+        h1 (min b (* 0.75 h2)))
   (cond
-    ;; ---- T10: Flat Bar double chamfer (a, b, c, d) ----
     ((= code "T10")
-     (setq xBotIn (+ xRef (* dir a))
-           xTopIn (+ xRef (* dir c))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 (min b H)) 0.0)
-           p3 (list xRef   (- yTop (min d H)) 0.0)
-           p4 (list xTopIn yTop 0.0))
-     (PCAD:MakePolyline (list p1 p2 p3 p4))
-     (list xBotIn xTopIn))
-
-    ;; ---- T11: Flat Bar V1 with R1 (bottom) and R2 (top) ----
+     (setq pts (list (list a 0.0) (list 0.0 (min b (- H (min d H))))
+                     (list 0.0 (- H (min d H))) (list c H))))
     ((= code "T11")
-     (setq dx1    (* (max 0.0 (- H rBot rTop)) (PCAD:CotDeg v1))
-           xBotIn (+ xRef (* dir rBot))
-           xTopIn (+ xRef (* dir (+ dx1 rTop)))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 rBot) 0.0)
-           p3 (list (+ xRef (* dir dx1)) (- yTop rTop) 0.0)
-           p4 (list xTopIn yTop 0.0))
-     (if (> rBot 0.0) (PCAD:MakeArcPts p1 p2 rBot dir) (setq p2 p1))
-     (PCAD:MakeLine p2 p3)
-     (if (> rTop 0.0) (PCAD:MakeArcPts p3 p4 rTop dir) (setq p4 p3))
-     (list xBotIn xTopIn))
-
-    ;; ---- T12 / T22: Sloped web V1 with lower notch (a, a1, b, R1) ----
+     (setq pts (list '(0.0 0.0) (list (* H (PCAD:CotDeg v1)) H))
+           radii (list r1 r2)))
     ((or (= code "T12") (= code "T22"))
-     (setq dx1    (* H (PCAD:CotDeg v1))
-           xBotIn (+ xRef (* dir (max a a1)))
-           xTopIn (+ xRef (* dir dx1))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xBotIn (+ y0 (min rBot bClamp)) 0.0)
-           p3 (list (+ xRef (* dir (* bClamp (PCAD:CotDeg v1)))) (+ y0 bClamp) 0.0)
-           p4 (list xTopIn yTop 0.0))
-      ;; R1 is the radius at the lower transition.  Keep the straight
-      ;; vertical segment only when no radius was supplied.
-      (if (> rBot 0.0)
-        (PCAD:MakeArcPts p1 p2 rBot dir)
-        (PCAD:MakeLine p1 p2))
-      (PCAD:MakeLine p2 p3)
-     (PCAD:MakeLine p3 p4)
-     (list xBotIn xTopIn))
-
-    ;; ---- T13 / T24: Lower V1 (height b, R1), straight upper edge (V2 omitted) ----
+     ;; V1 controls the lower face; a1 offsets its shoulder when specified.
+     (setq x1 (- a (* h1 (PCAD:CotDeg v1)) a1)
+           pts (list (list a 0.0) (list x1 h1)
+                     (list (+ x1 (* (- H h1)
+                                    (PCAD:CotDeg (if (= code "T22") v2 v1)))) H))
+           radii (list r1 0.0 0.0)))
     ((or (= code "T13") (= code "T24"))
-     (setq dx1    (* (max 0.0 (- bClamp rBot)) (PCAD:CotDeg v1))
-           xBotIn (+ xRef (* dir rBot))
-           xTopIn (+ xRef (* dir dx1))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 rBot) 0.0)
-           p3 (list xTopIn (+ y0 bClamp) 0.0)
-           p4 (list xTopIn yTop 0.0))
-     (if (> rBot 0.0) (PCAD:MakeArcPts p1 p2 rBot dir) (setq p2 p1))
-     (PCAD:MakePolyline (list p2 p3 p4))
-     (list xBotIn xTopIn))
-
-    ;; ---- T14: Lower bevel V3 (height c) + middle V1 (height b) + upper vertical (V2 omitted) ----
+     (setq x1 (* h1 (PCAD:CotDeg v1))
+           pts (list '(0.0 0.0) (list x1 h1)
+                     (list (+ x1 (* (- H h1) (PCAD:CotDeg v2))) H))
+           radii (list r1 0.0 0.0)))
     ((= code "T14")
-     (setq dx3    (* cClamp (PCAD:CotDeg v3))
-           dx1    (* bClamp (PCAD:CotDeg v1))
-           xBotIn (+ xRef (* dir dx3))
-           xTopIn (+ xRef (* dir dx1))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 cClamp) 0.0)
-           p3 (list xTopIn (+ y0 cClamp bClamp) 0.0)
-           p4 (list xTopIn yTop 0.0))
-     (PCAD:MakePolyline (list p1 p2 p3 p4))
-     (list xBotIn xTopIn))
-
-    ;; ---- T68: Lower V1 (b, R1) + horizontal step c + vertical upper edge (V2 omitted) ----
+     (setq h1 (min h1 (max 0.0 (- H c)))
+           x1 (* (min c H) (PCAD:CotDeg v3))
+           pts (list (list x1 0.0) (list 0.0 (min c H))
+                     (list (* h1 (PCAD:CotDeg v1)) (+ h1 (min c H)))
+                     (list (+ (* h1 (PCAD:CotDeg v1))
+                              (* (max 0.0 (- H h1 c)) (PCAD:CotDeg v2))) H))))
     ((= code "T68")
-     (setq dx1    (* (max 0.0 (- bClamp rBot)) (PCAD:CotDeg v1))
-           xBotIn (+ xRef (* dir rBot))
-           xTopIn (+ xRef (* dir (+ dx1 (max c 0.0))))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 rBot) 0.0)
-           p3 (list (+ xRef (* dir dx1)) (+ y0 bClamp) 0.0)
-           p4 (list xTopIn (+ y0 bClamp) 0.0)
-           p5 (list xTopIn yTop 0.0))
-     (if (> rBot 0.0) (PCAD:MakeArcPts p1 p2 rBot dir) (setq p2 p1))
-     (PCAD:MakePolyline (list p2 p3 p4 p5))
-     (list xBotIn xTopIn))
-
-    ;; ---- T124: Lower V1 (b, R1) + horizontal step c + upper web bevel V3 + vertical flange ----
-    ((= code "T124")
-     (setq dx1    (* (max 0.0 (- bClamp rBot)) (PCAD:CotDeg v1))
-           dx3    (* (max 0.0 (- yFlange (+ y0 bClamp))) (PCAD:CotDeg v3))
-           xBotIn (+ xRef (* dir rBot))
-           xTopIn (+ xRef (* dir (+ dx1 (max c 0.0) dx3)))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 rBot) 0.0)
-           p3 (list (+ xRef (* dir dx1)) (+ y0 bClamp) 0.0)
-           p4 (list (+ xRef (* dir (+ dx1 (max c 0.0)))) (+ y0 bClamp) 0.0)
-           p5 (list xTopIn yFlange 0.0)
-           pTop (list xTopIn yTop 0.0))
-     (if (> rBot 0.0) (PCAD:MakeArcPts p1 p2 rBot dir) (setq p2 p1))
-     (PCAD:MakePolyline (list p2 p3 p4 p5 pTop))
-     (list xBotIn xTopIn))
-
-    ;; ---- T21: Web V1 + R1 bottom (V2 omitted) ----
+     (setq x1 (* h1 (PCAD:CotDeg v1))
+           pts (list '(0.0 0.0) (list x1 h1) (list (+ x1 c) h1)
+                     (list (+ x1 c (* (- H h1) (PCAD:CotDeg v2))) H))
+           radii (list r1 r2 0.0 0.0)))
     ((= code "T21")
-     (setq dx1    (* (max 0.0 (- H rBot thk)) (PCAD:CotDeg v1))
-           xBotIn (+ xRef (* dir rBot))
-           xTopIn (+ xRef (* dir dx1))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 rBot) 0.0)
-           p3 (list xTopIn yFlange 0.0)
-           p4 (list xTopIn yTop 0.0))
-     (if (> rBot 0.0) (PCAD:MakeArcPts p1 p2 rBot dir) (setq p2 p1))
-     (PCAD:MakePolyline (list p2 p3 p4))
-     (list xBotIn xTopIn))
-
-    ;; ---- T23 / T25: Lower V1 (b, R1) + upper web bevel V3 + vertical flange (V2 omitted) ----
+     (setq x1 (* h2 (PCAD:CotDeg v1))
+           pts (list '(0.0 0.0) (list x1 h2)
+                     (list (+ x1 (* f (PCAD:CotDeg v2))) H))
+           radii (list r1 0.0 0.0)))
     ((or (= code "T23") (= code "T25"))
-     (setq dx1    (* (max 0.0 (- bClamp rBot)) (PCAD:CotDeg v1))
-           dx3    (* (max 0.0 (- yFlange (+ y0 bClamp))) (PCAD:CotDeg v3))
-           xBotIn (+ xRef (* dir rBot))
-           xTopIn (+ xRef (* dir (+ dx1 dx3)))
-           p1 (list xBotIn y0 0.0)
-           p2 (list xRef   (+ y0 rBot) 0.0)
-           p3 (list (+ xRef (* dir dx1)) (+ y0 bClamp) 0.0)
-           p4 (list xTopIn yFlange 0.0)
-           p5 (list xTopIn yTop 0.0))
-     (if (> rBot 0.0) (PCAD:MakeArcPts p1 p2 rBot dir) (setq p2 p1))
-     (PCAD:MakePolyline (list p2 p3 p4 p5))
-     (list xBotIn xTopIn))
-
-    ;; ---- T26: Web V1 + R1 + R2 + flange setback a (V2 omitted) ----
-    ((= code "T26")
-     (setq dx1    (* (max 0.0 (- H thk rBot rTop)) (PCAD:CotDeg v1))
-           xBotIn (+ xRef (* dir rBot))
-           xTopIn (+ xRef (* dir (max (+ dx1 rTop) a)))
-           p1   (list xBotIn y0 0.0)
-           p2   (list xRef   (+ y0 rBot) 0.0)
-           p3   (list (+ xRef (* dir dx1)) (- yFlange rTop) 0.0)
-           p4   (list (+ xRef (* dir (+ dx1 rTop))) yFlange 0.0)
-           p5   (list xTopIn yFlange 0.0)
-           pTop (list xTopIn yTop 0.0))
-     (if (> rBot 0.0) (PCAD:MakeArcPts p1 p2 rBot dir) (setq p2 p1))
-     (PCAD:MakeLine p2 p3)
-     (if (> rTop 0.0) (PCAD:MakeArcPts p3 p4 rTop dir) (setq p4 p3))
-     (PCAD:MakePolyline (list p4 p5 pTop))
-     (list xBotIn xTopIn))
-
-    ;; Fallback vertical cut
-    (T
-     (PCAD:MakeLine (list xRef y0 0.0) (list xRef yTop 0.0))
-     (list xRef xRef)))
+     (setq x1 (* h1 (PCAD:CotDeg v1))
+           x2 (+ x1 (* (max 0.0 (- h2 h1)) (PCAD:CotDeg v3))
+                 (if (= code "T25") c 0.0))
+           pts (list '(0.0 0.0) (list x1 h1) (list x2 h2)
+                     (list (+ x2 (* f (PCAD:CotDeg v2))) H))
+           radii (list r1 0.0 0.0 0.0)))
+    ((or (= code "T26") (= code "T28"))
+     (setq h1 (if (= code "T28")
+                h1
+                (if (> (PCAD:CotDeg v1) 1e-6)
+                  (min h2 (/ a (PCAD:CotDeg v1)))
+                  h2))
+           x1 (* h1 (PCAD:CotDeg v1))
+           pts (list '(0.0 0.0) (list x1 h1)
+                     (list (max a x1) h2)
+                     (list (+ (max a x1) (* f (PCAD:CotDeg v2))) H))
+           radii (list r1 0.0 r2 0.0)))
+    ((= code "T124")
+     (setq x1 (* h1 (PCAD:CotDeg v1))
+           x2 (+ x1 c)
+           pts (list '(0.0 0.0) (list x1 h1) (list x2 h1)
+                     (list (+ x2 (* (max 0.0 (- h2 h1)) (PCAD:CotDeg v3))) h2)
+                     (list (+ x2 (* (max 0.0 (- h2 h1)) (PCAD:CotDeg v3))
+                              (* f (PCAD:CotDeg v2))) H))
+           radii (list r1 r2 0.0 0.0 0.0)))
+    (T (setq pts (list '(0.0 0.0) (list 0.0 H)))))
+  (setq ends (PCAD:DrawCutPath xRef y0 H dir pts
+                              (if radii radii (mapcar '(lambda (p) 0.0) pts))))
+  (append ends (list (+ xRef (* dir (PCAD:CutAtHeight pts h2)))))
 )
 
 (defun PCAD:DrawProfile (pt0 profLen profH profT gap1 e1Spec e2Spec
@@ -2194,15 +2188,16 @@
   ;; Top horizontal edge
   (PCAD:MakeLine (list (cadr r1Pts) yTop 0.0) (list (cadr r2Pts) yTop 0.0))
 
-  ;; Flange inner line if either end cut is a flange profile type (T21-T26, T124)
+  ;; Start the flange line at each cut, not beyond the cut contour.
   (if (and (or hasFlg1 hasFlg2) (> profT 0.0) (< profT profH))
-    (PCAD:MakeLine (list x1 yFlange 0.0) (list x2 yFlange 0.0)))
+    (PCAD:MakeLine (list (caddr r1Pts) yFlange 0.0)
+                   (list (caddr r2Pts) yFlange 0.0)))
 )
 
 (defun PCAD:PCPUpdateTiles (prefix idx specs / spec active allKeys k)
   (setq spec    (nth idx specs)
         active  (nth 3 spec)
-        allKeys '("v1" "v3" "r1" "r2" "a" "a1" "b" "c" "d"))
+         allKeys '("v1" "v2" "v3" "r1" "r2" "a" "a1" "b" "c" "d"))
   (foreach k allKeys
     (mode_tile (strcat prefix "_" k) (if (member k active) 0 1)))
 )
@@ -2221,13 +2216,14 @@
         spec (nth idx specs))
   (list
     (cons "code"      (nth 0 spec))
-    (cons "hasFlange" (nth 2 spec))
-    (cons "v1"        (_g "v1" 90.0))
-    (cons "v3"        (_g "v3" 45.0))
+     (cons "hasFlange" (nth 2 spec))
+     (cons "v1"        (_g "v1" 90.0))
+     (cons "v2"        (_g "v2" 45.0))
+     (cons "v3"        (_g "v3" 45.0))
     (cons "r1"        (_g "r1" 0.0))
     (cons "r2"        (_g "r2" 0.0))
     (cons "a"         (_g "a"  20.0))
-    (cons "a1"        (_g "a1" 15.0))
+     (cons "a1"        (_g "a1" 0.0))
     (cons "b"         (_g "b"  30.0))
     (cons "c"         (_g "c"  20.0))
     (cons "d"         (_g "d"  15.0)))
@@ -2246,15 +2242,15 @@
         pt0       nil
         undo-open nil
         tileKeys  '("prof_len" "prof_h" "prof_t" "e1_gap"
-                    "e1_type" "e1_v1" "e1_v3" "e1_r1" "e1_r2" "e1_a" "e1_a1" "e1_b" "e1_c" "e1_d"
-                    "e2_type" "e2_v1" "e2_v3" "e2_r1" "e2_r2" "e2_a" "e2_a1" "e2_b" "e2_c" "e2_d")
+                    "e1_type" "e1_v1" "e1_v2" "e1_v3" "e1_r1" "e1_r2" "e1_a" "e1_a1" "e1_b" "e1_c" "e1_d"
+                    "e2_type" "e2_v1" "e2_v2" "e2_v3" "e2_r1" "e2_r2" "e2_a" "e2_a1" "e2_b" "e2_c" "e2_d")
         vals      '(("prof_len" . "2399") ("prof_h" . "100") ("prof_t" . "10") ("e1_gap" . "5")
-                    ("e1_type"  . "6")    ("e1_v1"  . "90")  ("e1_v3"  . "45")
+                    ("e1_type"  . "6")    ("e1_v1"  . "90")  ("e1_v2"  . "45") ("e1_v3"  . "45")
                     ("e1_r1"    . "0")    ("e1_r2"  . "0")
-                    ("e1_a"     . "20")   ("e1_a1"  . "15")  ("e1_b"   . "30") ("e1_c" . "20") ("e1_d" . "15")
-                    ("e2_type"  . "6")    ("e2_v1"  . "90")  ("e2_v3"  . "45")
+                     ("e1_a"     . "20")   ("e1_a1"  . "0")   ("e1_b"   . "30") ("e1_c" . "20") ("e1_d" . "15")
+                    ("e2_type"  . "6")    ("e2_v1"  . "90")  ("e2_v2"  . "45") ("e2_v3"  . "45")
                     ("e2_r1"    . "0")    ("e2_r2"  . "0")
-                    ("e2_a"     . "20")   ("e2_a1"  . "15")  ("e2_b"   . "30") ("e2_c" . "20") ("e2_d" . "15")))
+                     ("e2_a"     . "20")   ("e2_a1"  . "0")   ("e2_b"   . "30") ("e2_c" . "20") ("e2_d" . "15")))
 
   (defun *error* (msg)
     (if undo-open
@@ -2297,7 +2293,7 @@
   (defun _copyE1ToE2 (/ idx k)
     (setq idx (atoi (get_tile "e1_type")))
     (set_tile "e2_type" (itoa idx))
-    (foreach k '("v1" "v3" "r1" "r2" "a" "a1" "b" "c" "d")
+    (foreach k '("v1" "v2" "v3" "r1" "r2" "a" "a1" "b" "c" "d")
       (set_tile (strcat "e2_" k) (get_tile (strcat "e1_" k))))
     (PCAD:PCPUpdateTiles "e2" idx specs)
   )
@@ -2317,8 +2313,10 @@
        (set_tile "error" "Profile Length must be greater than 0."))
       ((<= pH 0.0)
        (set_tile "error" "Profile Height (H) must be greater than 0."))
-      ((< pT 0.0)
-       (set_tile "error" "Flange Thickness (t) cannot be negative."))
+       ((< pT 0.0)
+        (set_tile "error" "Flange Thickness (t) cannot be negative."))
+       ((>= pT pH)
+        (set_tile "error" "Flange Thickness (t) must be less than H."))
       (T
        (_saveState)
        (setq profLen pLen
@@ -2353,8 +2351,9 @@
       "      : edit_box   { key = \"e1_gap\";  label = \"Gap from Start Pt:\"; edit_width = 10; }"
       "      : row {"
       "        : column {"
-      "          : edit_box { key = \"e1_v1\"; label = \"V1 (deg):\"; edit_width = 7; }"
-      "          : edit_box { key = \"e1_v3\"; label = \"V3 (deg):\"; edit_width = 7; }"
+       "          : edit_box { key = \"e1_v1\"; label = \"V1 (deg):\"; edit_width = 7; }"
+       "          : edit_box { key = \"e1_v2\"; label = \"V2 (deg):\"; edit_width = 7; }"
+       "          : edit_box { key = \"e1_v3\"; label = \"V3 (deg):\"; edit_width = 7; }"
       "          : edit_box { key = \"e1_r1\"; label = \"R1:\";       edit_width = 7; }"
       "          : edit_box { key = \"e1_r2\"; label = \"R2:\";       edit_width = 7; }"
       "        }"
@@ -2373,8 +2372,9 @@
       "      : button     { key = \"copy_e1\"; label = \"Copy Parameters from End Cut 1\"; }"
       "      : row {"
       "        : column {"
-      "          : edit_box { key = \"e2_v1\"; label = \"V1 (deg):\"; edit_width = 7; }"
-      "          : edit_box { key = \"e2_v3\"; label = \"V3 (deg):\"; edit_width = 7; }"
+       "          : edit_box { key = \"e2_v1\"; label = \"V1 (deg):\"; edit_width = 7; }"
+       "          : edit_box { key = \"e2_v2\"; label = \"V2 (deg):\"; edit_width = 7; }"
+       "          : edit_box { key = \"e2_v3\"; label = \"V3 (deg):\"; edit_width = 7; }"
       "          : edit_box { key = \"e2_r1\"; label = \"R1:\";       edit_width = 7; }"
       "          : edit_box { key = \"e2_r2\"; label = \"R2:\";       edit_width = 7; }"
       "        }"
@@ -2388,7 +2388,7 @@
       "      }"
       "    }"
       "  }"
-      "  : text { label = \"Note: V2 is not used; V3 is enabled only for types with V3.\"; }"
+       "  : text { label = \"V1/V2/V3 measured from horizontal; R1/R2 are tangent fillets.\"; }"
       "  errtile;"
       "  ok_cancel;"
       "}"
